@@ -9,7 +9,7 @@
  precision highp float;
  uniform vec2 res, aim;
  uniform float tm,state,signature,strike;
- uniform vec3 tint;
+ uniform vec3 tint, fieldTint;
  vec2 spin(vec2 p,float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c)*p;}
  float h(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
  float waves(vec3 p,float t){
@@ -43,7 +43,7 @@
    float surface=exp(-abs(r-edge)*46.)*(.17+.83*pow(abs(sin(flow*2.5+t*.6)),4.));
    float knot=exp(-r*r*16.)*(.24+.56*beat);
    float beam=web*(.5+.6*pow(abs(sin(p.z*11.+p.x*18.-t*2.3)),5.))+surface*.25+knot*.15;
-   vec3 heat=mix(tint,vec3(.77,.96,1.),smoothstep(.30,.94,beam));
+   vec3 heat=mix(mix(fieldTint,tint,smoothstep(.23,.75,mask)),mix(tint,vec3(.94,.96,1.),.58),smoothstep(.32,.95,beam));
    sum+=heat*beam*.22;
    power+=beam*.063;
  }
@@ -67,8 +67,9 @@
  float ringPath=state==1.?mix(.92,.29,pulsePhase):mix(.26,1.,pulsePhase);
  float cadence=sin(pulsePhase*3.14159);
  float wave=(state==1.||state==3.)?exp(-abs(rad-ringPath)*64.)*cadence*.46:0.;
- sum+=tint*(wave+glow+plasma*.36+branch*.63+ripple*.53+pow(dust,12.)*(1.-smoothstep(.37,1.12,rad))*.7);
- sum+=vec3(1.,.89,.78)*pow(max(0.,power-.12),1.14)*.64;
+ sum+=fieldTint*(glow+plasma*.38+branch*.76);
+ sum+=tint*(wave+ripple*.53+pow(dust,12.)*(1.-smoothstep(.37,1.12,rad))*.7);
+ sum+=mix(tint,vec3(.95,.96,1.),.52)*pow(max(0.,power-.12),1.14)*.64;
  float spine=exp(-abs(centered.y)*87.)*exp(-abs(centered.x)*8.5);
  sum+=mix(tint,vec3(1.,.94,.86),.6)*(.43*spine+exp(-rad*25.)*.49);
  float alpha=clamp(max(max(sum.r,sum.g),sum.b)*1.78,0.,1.)*(1.-smoothstep(.77,1.18,rad));
@@ -82,29 +83,30 @@
  }catch(e){console.warn('Synapse lite visualizer:',e.message);label.textContent='LITE VISUALIZER';return}
  gl.useProgram(prog);const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
  const a=gl.getAttribLocation(prog,'a');gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);gl.enableVertexAttribArray(a);
- const loc={};for(const key of ['res','aim','tm','state','signature','strike','tint'])loc[key]=gl.getUniformLocation(prog,key);
- const values={rocky:[1,.23,.12,0],athena:[.19,.82,1,1],default:[.38,1,.63,2]}, phases={ready:0,listening:1,thinking:2,speaking:3};
+ const loc={};for(const key of ['res','aim','tm','state','signature','strike','tint','fieldTint'])loc[key]=gl.getUniformLocation(prog,key);
+ const signature={rocky:0,athena:1,default:2}, toRgb=(hex)=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
+ const phases={ready:0,listening:1,thinking:2,speaking:3};
  const body=document.body, start=performance.now();let last=0,req=0,changed=start,x=0,y=0,lost=false,phase=body.dataset.state;
  const animated=()=>!motion.matches&&body.dataset.motion!=='off'&&!document.hidden&&!lost;
  function draw(now){
   if(lost)return;
   const size=Math.max(120,Math.min(460,Math.round(display.clientWidth*.85)));
   if(canvas.width!==size||canvas.height!==size){canvas.width=canvas.height=size;gl.viewport(0,0,size,size)}
-  const palette=values[body.dataset.crew]||values.rocky;
+  const palette=toRgb(body.dataset.coreColor||'#c5e8ff'), fieldTone=toRgb(body.dataset.fieldColor||'#820627');
   const phaseTints={listening:[.26,1.,.81],thinking:[.55,.42,1.],speaking:[1,.72,.32]};
   const mood=phaseTints[body.dataset.state];
   const tone=palette.slice(0,3).map((c,i)=>mood?c*.31+mood[i]*.69:c);
   if(phase!==body.dataset.state){phase=body.dataset.state;changed=now}
   const time=animated()?(now-start)/1000:1.3;
   gl.viewport(0,0,size,size);gl.uniform2f(loc.res,size,size);gl.uniform2f(loc.aim,x,y);gl.uniform1f(loc.tm,time);
-  gl.uniform1f(loc.state,phases[phase]||0);gl.uniform1f(loc.signature,palette[3]);gl.uniform1f(loc.strike,animated()?Math.exp(-(now-changed)/415):0);
-  gl.uniform3f(loc.tint,...tone);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  gl.uniform1f(loc.state,phases[phase]||0);gl.uniform1f(loc.signature,signature[body.dataset.crew]||0);gl.uniform1f(loc.strike,animated()?Math.exp(-(now-changed)/415):0);
+  gl.uniform3f(loc.tint,...tone);gl.uniform3f(loc.fieldTint,...fieldTone);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
  }
  function loop(now){req=0;if(now-last>=(phase==='ready'?76:42)){last=now;draw(now)}if(animated())req=requestAnimationFrame(loop)}
  function refresh(){if(lost)return;draw(performance.now());if(animated()&&!req)req=requestAnimationFrame(loop);if(!animated()&&req){cancelAnimationFrame(req);req=0}}
  core.addEventListener('pointermove',e=>{if(!animated())return;const b=core.getBoundingClientRect();x=(e.clientX-b.left)/b.width-.5;y=.5-(e.clientY-b.top)/b.height;});
  core.addEventListener('pointerleave',()=>{x=y=0;});
- new MutationObserver(refresh).observe(body,{attributes:true,attributeFilter:['data-state','data-crew','data-motion']});
+ new MutationObserver(refresh).observe(body,{attributes:true,attributeFilter:['data-state','data-crew','data-motion','data-core-color','data-field-color']});
  new ResizeObserver(refresh).observe(display);motion.addEventListener('change',refresh);
  document.addEventListener('visibilitychange',refresh);
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;if(req)cancelAnimationFrame(req);display.dataset.render='lite';label.textContent='LITE VISUALIZER'});
