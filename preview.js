@@ -5,6 +5,32 @@ const personalities = {
   default: {name:'Default', detail:'Everyday · friendly and concise', intro:'Hi. What can I help you with?', reply:'Start with the part you can check quickly. Then you’ll know what’s worth doing next.'}
 };
 const get = id => document.getElementById(id);
+const basePalettes={rocky:['#c5e8ff','#820627'],athena:['#642885','#29a857'],default:['#a8f2cc','#315567']};
+const paletteKey='the-bridge-preview-palettes';
+const hex=/^#[0-9a-f]{6}$/i, overrides=Object.create(null);
+try{
+ const saved=JSON.parse(localStorage.getItem(paletteKey)||'{}');
+ for(const key of Object.keys(basePalettes)){
+  const pair=saved?.[key];
+  if(Array.isArray(pair)&&pair.length===2&&pair.every(v=>typeof v==='string'&&hex.test(v)))overrides[key]=pair;
+ }
+}catch{}
+const colorInputs=[get('core-color'),get('field-color')];
+function applyPalette(){
+ const pair=overrides[active]||basePalettes[active], body=document.body;
+ body.style.setProperty('--core-color',pair[0]);body.style.setProperty('--field-color',pair[1]);
+ body.dataset.coreColor=pair[0];body.dataset.fieldColor=pair[1];
+ for(let i=0;i<2;i++){colorInputs[i].value=pair[i];get(i===0?'core-code':'field-code').textContent=pair[i].toUpperCase();}
+}
+function savePalettes(){try{localStorage.setItem(paletteKey,JSON.stringify(overrides));}catch{}}
+for(const input of colorInputs){
+ input.addEventListener('input',()=>{
+  const pair=colorInputs.map(x=>x.value);
+  if(pair.every(x=>hex.test(x))){overrides[active]=pair;applyPalette();}
+ });
+ input.addEventListener('change',savePalettes);
+}
+get('reset-colors').addEventListener('click',()=>{delete overrides[active];applyPalette();savePalettes()});
 let lastCaption=null;
 function caption(name,text){
   get('caption-name').textContent=name;
@@ -34,7 +60,7 @@ function interrupt(mark=false) {
 function switchTo(name) {
   if(!Object.hasOwn(personalities,name))return;
   interrupt();
-  active=name; document.body.dataset.crew=name; picker.value=name; get('persona').textContent=personalities[name].name;
+  active=name; document.body.dataset.crew=name; applyPalette(); picker.value=name; get('persona').textContent=personalities[name].name;
   get('tagline').textContent=personalities[name].detail;
   for(const button of document.querySelectorAll('[data-crew]'))button.setAttribute('aria-pressed',button.dataset.crew===name);
   try { localStorage.setItem('the-bridge-preview-crew',name); } catch {}
