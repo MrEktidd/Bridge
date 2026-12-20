@@ -26,7 +26,7 @@ function interrupt(mark=false) {
 function switchTo(name) {
   if(!Object.hasOwn(personalities,name))return;
   interrupt();
-  active=name; picker.value=name; get('persona').textContent=personalities[name].name;
+  active=name; document.querySelector('.left').dataset.crew=name; picker.value=name; get('persona').textContent=personalities[name].name;
   get('tagline').textContent=personalities[name].detail;
   for(const button of document.querySelectorAll('[data-crew]'))button.setAttribute('aria-pressed',button.dataset.crew===name);
   try { localStorage.setItem('the-bridge-preview-crew',name); } catch {}
@@ -59,7 +59,7 @@ for(const [id,p] of Object.entries(personalities)){
 }
 for(const button of document.querySelectorAll('[data-tab]'))button.addEventListener('click',()=>tab(button.dataset.tab));
 picker.addEventListener('change',()=>switchTo(picker.value));
-get('preview').addEventListener('click',()=>{interrupt();tab('talk');sample(personalities[active].intro)});
+get('preview').addEventListener('click',()=>{interrupt(true);tab('talk');sample(personalities[active].intro);get('talk').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})});
 get('composer').addEventListener('submit',event=>{
   event.preventDefault(); const field=get('message'), value=field.value.trim(); if(!value)return;
   interrupt(true); field.value=''; entry('You',value,true); sample(personalities[active].reply);
