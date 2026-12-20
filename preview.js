@@ -5,10 +5,16 @@ const personalities = {
   default: {name:'Default', detail:'Everyday · friendly and concise', intro:'Hi. What can I help you with?', reply:'Start with the part you can check quickly. Then you’ll know what’s worth doing next.'}
 };
 const get = id => document.getElementById(id);
+let lastCaption=null;
+function caption(name,text){
+  get('caption-name').textContent=name;
+  get('caption-text').textContent=text;
+}
 const chat = get('chat'), picker = get('select-crew'), stop = get('stop');
 let active = 'rocky', pending = null, readyTimer = null, held=false;
 try { const saved = localStorage.getItem('the-bridge-preview-crew'); if(Object.hasOwn(personalities,saved)) active=saved; } catch {}
 function state(value) {
+  if(document.body.dataset.state===value&&get('state').textContent===value.toUpperCase())return;
   get('state').textContent=value.toUpperCase();
   document.body.dataset.state=value;
   get('phase-copy').textContent={ready:'AWAITING INPUT',listening:'LISTENING SIMULATION',thinking:'BUILDING SAMPLE REPLY',speaking:'TRANSMISSION ACTIVE'}[value];
@@ -17,11 +23,11 @@ function state(value) {
 function entry(name,text,isUser=false) {
   const card=document.createElement('div'), label=document.createElement('strong'), body=document.createElement('p');
   card.className=isUser?'entry you':'entry'; label.textContent=name; body.textContent=text;
-  card.append(label,body); chat.append(card); chat.scrollTop=chat.scrollHeight; return card;
+  card.append(label,body); chat.append(card); if(!isUser&&text){lastCaption=card;caption(name,text)} chat.scrollTop=chat.scrollHeight; return card;
 }
 function interrupt(mark=false) {
   held=false; get('listen').setAttribute('aria-pressed','false');
-  if(pending && mark) { const hint=document.createElement('small'); hint.textContent='Reply interrupted'; pending.card.append(hint); }
+  if(pending && mark) { const hint=document.createElement('small'); hint.textContent='Reply interrupted'; pending.card.append(hint); if(lastCaption===pending.card)caption(personalities[active].name,pending.card.querySelector('p').textContent||'Transmission interrupted.'); }
   if(pending) clearTimeout(pending.timer);
   clearTimeout(readyTimer); pending=null; readyTimer=null; state('ready');
 }
@@ -35,18 +41,19 @@ function switchTo(name) {
   chat.replaceChildren(); entry(personalities[name].name,personalities[name].intro);
 }
 function tab(name) {
+  document.body.dataset.view=name;
   for(const button of document.querySelectorAll('[data-tab]')){
     const selected=button.dataset.tab===name; button.setAttribute('aria-pressed',selected); get(button.dataset.tab).hidden=!selected;
   }
 }
 function sample(text) {
   const simulation={card:entry(personalities[active].name,''), timer:null};
-  pending=simulation; state('thinking');
+  pending=simulation; state('thinking');lastCaption=simulation.card;
   const body=simulation.card.querySelector('p'), words=text.split(' ');
   let shown=0;
   function next(){
     if(pending!==simulation)return;
-    state('speaking'); body.textContent=words.slice(0,++shown).join(' '); chat.scrollTop=chat.scrollHeight;
+    state('speaking'); body.textContent=words.slice(0,++shown).join(' '); if(lastCaption===simulation.card)caption(personalities[active].name,body.textContent); chat.scrollTop=chat.scrollHeight;
     if(shown<words.length)simulation.timer=setTimeout(next,110);
     else{ pending=null; readyTimer=setTimeout(()=>state('ready'),160); }
   }
@@ -68,6 +75,17 @@ get('composer').addEventListener('submit',event=>{
 });
 get('clear').addEventListener('click',()=>{interrupt();chat.replaceChildren();entry(personalities[active].name,personalities[active].intro)});
 stop.addEventListener('click',()=>{interrupt(true);get('message').focus()});
+const logButton=get('toggle-log'), logLens=get('log-lens');
+logButton.addEventListener('click',()=>{
+ logLens.hidden=!logLens.hidden;
+ logButton.setAttribute('aria-expanded',String(!logLens.hidden));
+ if(!logLens.hidden)chat.scrollTop=chat.scrollHeight;
+});
+for(let j=0;j<32;j++){
+ const bar=document.createElement('i');
+ bar.style.setProperty('--bar',(4+Math.round(13*Math.pow(Math.sin(j*.68),2)*Math.sin(Math.PI*j/31)))+'px');
+ bar.style.setProperty('--phase',(-j*.034)+'s');document.querySelector('.signal-meter').append(bar);
+}
 const hold=get('listen');
 function startHold(){
   if(held)return;
