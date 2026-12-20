@@ -24,8 +24,8 @@
  float t=tm*(.32+.24*state);
  float rad=length(centered);
  float beat=.5+.5*sin(tm*(3.4+state*1.15)+sin(tm*1.7)*1.5);
- float rhythm=state<2.5?.04:beat*.13;
- float focus=state==1.? .14 : (state==2.? .08 : 0.);
+ float rhythm=state<2.5?.027:beat*.18;
+ float focus=state==1.? .22 : (state==2.? .06 : 0.);
  vec3 sum=vec3(0.);
  float power=0.;
  for(int i=0;i<40;i++){
@@ -33,7 +33,7 @@
    vec3 p=cam+ray*z;
    p.xz=spin(p.xz,t*.24+signature*.6); p.xy=spin(p.xy,-t*.11+aim.x*.14);
    float r=length(p);
-   float b=sin(p.x*4.+p.z*3.+t)*sin(p.y*4.2-t)*.074;
+   float b=sin(p.x*4.+p.z*3.+t)*sin(p.y*4.2-t)*.074; if(state==2.){p.yz=spin(p.yz,1.4*t);b+=.032*sin(p.x*21.+t*1.4);}
    float edge=.80+rhythm-focus+b*1.65;
    float mask=(1.-smoothstep(edge-.25,edge+.18,r));
    float flow=waves(p*(8.4+signature*.55),t);
@@ -63,7 +63,11 @@
  float ripple=exp(-abs(rad-(.42+strike*.46))*79.)*strike*(.34+.66*state/3.);
  float dust=h(vec3(floor(centered*91.),.14))*h(vec3(floor(centered*122.),.15));
  float glow=exp(-rad*4.7)*(.22+beat*.067);
- sum+=tint*(glow+plasma*.36+branch*.63+ripple*.53+pow(dust,12.)*(1.-smoothstep(.37,1.12,rad))*.7);
+ float pulsePhase=fract(tm*(state==3.?1.06:.73));
+ float ringPath=state==1.?mix(.92,.29,pulsePhase):mix(.26,1.,pulsePhase);
+ float cadence=sin(pulsePhase*3.14159);
+ float wave=(state==1.||state==3.)?exp(-abs(rad-ringPath)*64.)*cadence*.46:0.;
+ sum+=tint*(wave+glow+plasma*.36+branch*.63+ripple*.53+pow(dust,12.)*(1.-smoothstep(.37,1.12,rad))*.7);
  sum+=vec3(1.,.89,.78)*pow(max(0.,power-.12),1.14)*.64;
  float spine=exp(-abs(centered.y)*87.)*exp(-abs(centered.x)*8.5);
  sum+=mix(tint,vec3(1.,.94,.86),.6)*(.43*spine+exp(-rad*25.)*.49);
@@ -87,11 +91,14 @@
   const size=Math.max(120,Math.min(460,Math.round(display.clientWidth*.85)));
   if(canvas.width!==size||canvas.height!==size){canvas.width=canvas.height=size;gl.viewport(0,0,size,size)}
   const palette=values[body.dataset.crew]||values.rocky;
+  const phaseTints={listening:[.26,1.,.81],thinking:[.55,.42,1.],speaking:[1,.72,.32]};
+  const mood=phaseTints[body.dataset.state];
+  const tone=palette.slice(0,3).map((c,i)=>mood?c*.31+mood[i]*.69:c);
   if(phase!==body.dataset.state){phase=body.dataset.state;changed=now}
   const time=animated()?(now-start)/1000:1.3;
   gl.viewport(0,0,size,size);gl.uniform2f(loc.res,size,size);gl.uniform2f(loc.aim,x,y);gl.uniform1f(loc.tm,time);
   gl.uniform1f(loc.state,phases[phase]||0);gl.uniform1f(loc.signature,palette[3]);gl.uniform1f(loc.strike,animated()?Math.exp(-(now-changed)/415):0);
-  gl.uniform3f(loc.tint,...palette.slice(0,3));gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  gl.uniform3f(loc.tint,...tone);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
  }
  function loop(now){req=0;if(now-last>=(phase==='ready'?76:42)){last=now;draw(now)}if(animated())req=requestAnimationFrame(loop)}
  function refresh(){if(lost)return;draw(performance.now());if(animated()&&!req)req=requestAnimationFrame(loop);if(!animated()&&req){cancelAnimationFrame(req);req=0}}
