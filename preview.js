@@ -6,11 +6,12 @@ const personalities = {
 };
 const get = id => document.getElementById(id);
 const chat = get('chat'), picker = get('select-crew'), stop = get('stop');
-let active = 'rocky', pending = null, readyTimer = null;
+let active = 'rocky', pending = null, readyTimer = null, held=false;
 try { const saved = localStorage.getItem('the-bridge-preview-crew'); if(Object.hasOwn(personalities,saved)) active=saved; } catch {}
 function state(value) {
   get('state').textContent=value.toUpperCase();
-  document.querySelector('.left').dataset.state=value;
+  document.body.dataset.state=value;
+  get('phase-copy').textContent={ready:'AWAITING INPUT',listening:'LISTENING SIMULATION',thinking:'BUILDING SAMPLE REPLY',speaking:'TRANSMISSION ACTIVE'}[value];
   stop.disabled=value==='ready';
 }
 function entry(name,text,isUser=false) {
@@ -19,6 +20,7 @@ function entry(name,text,isUser=false) {
   card.append(label,body); chat.append(card); chat.scrollTop=chat.scrollHeight; return card;
 }
 function interrupt(mark=false) {
+  held=false; get('listen').setAttribute('aria-pressed','false');
   if(pending && mark) { const hint=document.createElement('small'); hint.textContent='Reply interrupted'; pending.card.append(hint); }
   if(pending) clearTimeout(pending.timer);
   clearTimeout(readyTimer); pending=null; readyTimer=null; state('ready');
@@ -26,7 +28,7 @@ function interrupt(mark=false) {
 function switchTo(name) {
   if(!Object.hasOwn(personalities,name))return;
   interrupt();
-  active=name; document.querySelector('.left').dataset.crew=name; picker.value=name; get('persona').textContent=personalities[name].name;
+  active=name; document.body.dataset.crew=name; picker.value=name; get('persona').textContent=personalities[name].name;
   get('tagline').textContent=personalities[name].detail;
   for(const button of document.querySelectorAll('[data-crew]'))button.setAttribute('aria-pressed',button.dataset.crew===name);
   try { localStorage.setItem('the-bridge-preview-crew',name); } catch {}
@@ -59,11 +61,49 @@ for(const [id,p] of Object.entries(personalities)){
 }
 for(const button of document.querySelectorAll('[data-tab]'))button.addEventListener('click',()=>tab(button.dataset.tab));
 picker.addEventListener('change',()=>switchTo(picker.value));
-get('preview').addEventListener('click',()=>{interrupt(true);tab('talk');sample(personalities[active].intro);get('talk').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})});
+get('preview').addEventListener('click',()=>{interrupt(true);tab('talk');sample(personalities[active].intro)});
 get('composer').addEventListener('submit',event=>{
   event.preventDefault(); const field=get('message'), value=field.value.trim(); if(!value)return;
   interrupt(true); field.value=''; entry('You',value,true); sample(personalities[active].reply);
 });
 get('clear').addEventListener('click',()=>{interrupt();chat.replaceChildren();entry(personalities[active].name,personalities[active].intro)});
 stop.addEventListener('click',()=>{interrupt(true);get('message').focus()});
+const hold=get('listen');
+function startHold(){
+  if(held)return;
+  interrupt(true);tab('talk');held=true;hold.setAttribute('aria-pressed','true');state('listening');
+}
+function releaseHold(send){
+  if(!held)return;
+  held=false;hold.setAttribute('aria-pressed','false');
+  if(send){entry('You · demo','Bridge, report in.',true);sample(personalities[active].intro);}else state('ready');
+}
+hold.addEventListener('pointerdown',e=>{if(e.button!==0)return;hold.setPointerCapture(e.pointerId);startHold()});
+hold.addEventListener('pointerup',()=>releaseHold(true));
+hold.addEventListener('pointercancel',()=>releaseHold(false));
+hold.addEventListener('lostpointercapture',()=>releaseHold(false));
+hold.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();if(!e.repeat)startHold()}});
+hold.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();releaseHold(true)}});
+hold.addEventListener('blur',()=>releaseHold(false));
+window.addEventListener('blur',()=>releaseHold(false));
+const systemMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let override=null;
+const motionButton=get('motion');
+function showMotion(){
+ const yes=!systemMotion.matches&&override!==false;
+ document.body.dataset.motion=yes?'on':'off';
+ motionButton.setAttribute('aria-pressed',String(yes));
+ motionButton.querySelector('span').textContent=systemMotion.matches?'System off':yes?'On':'Off';
+ motionButton.disabled=systemMotion.matches;
+}
+motionButton.addEventListener('click',()=>{override=document.body.dataset.motion!=='on';showMotion()});
+systemMotion.addEventListener('change',showMotion);
+showMotion();
 switchTo(active);
+
+const warmDemo=get('warm-demo');
+warmDemo.addEventListener('click',()=>{
+ const status=warmDemo.querySelector('span');
+ status.textContent='Simulating';warmDemo.disabled=true;
+ setTimeout(()=>{status.textContent='Preview complete';warmDemo.disabled=false},620);
+});
