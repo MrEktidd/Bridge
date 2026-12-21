@@ -1,0 +1,17 @@
+# Keep personal data and local runtimes out of the public repository
+profile.md
+memories.json
+selected-*.txt
+*.wav
+*.mp3
+*.gguf
+*.onnx
+*.exe
+*.zip
+.env
+build/
+models/
+recordings/
+kokoro/
+ollama/
+whisper/
